@@ -798,6 +798,7 @@ pub fn run() {
             open_chat_window,
             close_chat_window,
             get_target_platform,
+            local_ai_usage,
             cli_target::get_cli_launch_target,
             wsl::get_wsl_status,
             wsl::set_wsl_mode,
@@ -894,6 +895,116 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("error while running Hanzo");
+}
+
+#[tauri::command]
+fn local_ai_usage() -> serde_json::Value {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+
+    let mut providers: Vec<serde_json::Value> = Vec::new();
+    let hanzod_up = std::net::TcpStream::connect_timeout(
+        &"127.0.0.1:3690".parse().unwrap(),
+        std::time::Duration::from_millis(250),
+    )
+    .is_ok();
+    if hanzod_up || home.join(".hanzo").is_dir() {
+        providers.push(serde_json::json!({
+            "id": "hanzo-local",
+            "name": "Hanzo Local Daemon",
+            "state": if hanzod_up { "ready" } else { "offline" },
+            "detail": if hanzod_up { "hanzod active on 127.0.0.1:3690" } else { "Local ~/.hanzo state found" }
+        }));
+    }
+
+    let claude_creds = home.join(".claude").join(".credentials.json").is_file()
+        || home.join(".config").join("claude").join(".credentials.json").is_file();
+    if claude_creds || home.join(".claude.json").is_file() {
+        providers.push(serde_json::json!({
+            "id": "claude",
+            "name": "Claude Code",
+            "state": if claude_creds { "ready" } else { "needs_login" },
+            "detail": if claude_creds { "OAuth credentials on this machine" } else { "Claude config present" }
+        }));
+    }
+
+    let codex_dir = std::env::var("CODEX_HOME")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"));
+    let codex_auth = codex_dir.join("auth.json").is_file();
+    if codex_auth || codex_dir.join("config.toml").is_file() {
+        providers.push(serde_json::json!({
+            "id": "codex",
+            "name": "OpenAI Codex",
+            "state": if codex_auth { "ready" } else { "needs_login" },
+            "detail": if codex_auth { "OAuth/API auth in ~/.codex/auth.json" } else { "Codex config present" }
+        }));
+    }
+
+    let ollama_up = std::net::TcpStream::connect_timeout(
+        &"127.0.0.1:11434".parse().unwrap(),
+        std::time::Duration::from_millis(200),
+    )
+    .is_ok();
+    if ollama_up || home.join(".ollama").join("models").exists() {
+        providers.push(serde_json::json!({
+            "id": "ollama",
+            "name": "Ollama",
+            "state": if ollama_up { "ready" } else { "offline" },
+            "detail": if ollama_up { "Running on 127.0.0.1:11434" } else { "Installed locally (~/.ollama/models)" }
+        }));
+    }
+
+    if home.join(".gemini").is_dir() {
+        let oauth = home.join(".gemini").join("oauth_creds.json").is_file();
+        providers.push(serde_json::json!({
+            "id": "gemini",
+            "name": "Google Gemini / Antigravity",
+            "state": if oauth || home.join(".gemini").join("antigravity").is_dir() { "ready" } else { "installed" },
+            "detail": if oauth { "OAuth credentials on this machine" } else { "Local ~/.gemini runtime detected" }
+        }));
+    }
+
+    if home.join(".cursor").is_dir() {
+        providers.push(serde_json::json!({
+            "id": "cursor",
+            "name": "Cursor",
+            "state": "installed",
+            "detail": "Local ~/.cursor profile detected"
+        }));
+    }
+
+    for (id, name, var) in [
+        ("anthropic-api", "Anthropic API", "ANTHROPIC_API_KEY"),
+        ("openai-api", "OpenAI API", "OPENAI_API_KEY"),
+        ("gemini-api", "Google Gemini API", "GEMINI_API_KEY"),
+        ("openrouter", "OpenRouter", "OPENROUTER_API_KEY"),
+        ("groq", "Groq", "GROQ_API_KEY"),
+        ("deepseek", "DeepSeek", "DEEPSEEK_API_KEY"),
+    ] {
+        if std::env::var(var).ok().is_some_and(|v| !v.trim().is_empty()) {
+            providers.push(serde_json::json!({
+                "id": id,
+                "name": name,
+                "state": "ready",
+                "detail": format!("Configured via {var}")
+            }));
+        }
+    }
+
+    let hostname = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "this-computer".to_string());
+    serde_json::json!({
+        "hostname": hostname,
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "providers": providers,
+    })
 }
 
 #[cfg(test)]

@@ -56,6 +56,7 @@ commands.allow = [
   "open_chat_window",
   "close_chat_window",
   "get_target_platform",
+  "local_ai_usage",
   "get_cli_launch_target",
   "get_wsl_status",
   "set_wsl_mode",

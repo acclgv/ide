@@ -232,6 +232,138 @@ export async function renderAccountAndBillingSection(
   )
   body.appendChild(statsGrid)
 
+  // Local AI providers on this machine (metadata only; secrets never leave disk)
+  if (tauri()) {
+    const localSnap = await invoke<{
+      hostname?: string
+      providers?: Array<{ id: string; name: string; state: string; detail: string }>
+    }>('local_ai_usage').catch(() => null)
+    const localProvs = Array.isArray(localSnap?.providers) ? localSnap.providers : []
+    const localCard = document.createElement('div')
+    localCard.className = 'hz-settings-card'
+    const headerRow = document.createElement('div')
+    headerRow.className = 'hz-settings-row'
+    const headerMeta = document.createElement('div')
+    headerMeta.className = 'hz-settings-meta'
+    headerMeta.innerHTML = `<div class="hz-settings-title">AI Providers on This Machine (${localSnap?.hostname || 'local'} · ${localProvs.length})</div><div class="hz-settings-desc">Detected local AI providers and runtimes on this workstation.</div>`
+    headerRow.appendChild(headerMeta)
+    localCard.appendChild(headerRow)
+    for (const p of localProvs) {
+      const pRow = document.createElement('div')
+      pRow.className = 'hz-settings-row'
+      const pMeta = document.createElement('div')
+      pMeta.className = 'hz-settings-meta'
+      const t = document.createElement('div')
+      t.className = 'hz-settings-title'
+      t.textContent = p.name
+      const d = document.createElement('div')
+      d.className = 'hz-settings-desc'
+      d.textContent = p.detail
+      pMeta.append(t, d)
+      const badge = document.createElement('span')
+      badge.className = 'hz-settings-chip'
+      badge.textContent = p.state === 'ready' ? 'Ready' : p.state
+      pRow.append(pMeta, badge)
+      localCard.appendChild(pRow)
+    }
+    body.appendChild(localCard)
+  }
+
+  // Linked machines & cross-machine provider usage from Hanzo Cloud
+  if (bearer) {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${bearer}`,
+      Accept: 'application/json',
+      ...orgHeaders(),
+    }
+    const base = import.meta.env.VITE_HANZO_API_URL ?? 'https://api.hanzo.ai'
+    const now = new Date()
+    const from = new Date(now.getTime() - 7 * 86_400_000).toISOString()
+    const [machinesBody, usageByProvider] = await Promise.all([
+      fetch(`${base}/v1/machines`, { headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(`${base}/v1/machines/usage?by=provider&from=${encodeURIComponent(from)}&to=${encodeURIComponent(now.toISOString())}`, { headers })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+    const machineList: Array<{
+      id?: string
+      name?: string
+      state?: string
+      os?: string
+      providers?: Array<{ provider?: string; state?: string }>
+    }> = Array.isArray(machinesBody?.machines)
+      ? machinesBody.machines
+      : Array.isArray(machinesBody?.sources)
+        ? machinesBody.sources
+        : []
+    const providerRows: Array<{
+      key?: string
+      inputTokens?: number
+      outputTokens?: number
+      costUsd?: number
+    }> = Array.isArray(usageByProvider?.rows) ? usageByProvider.rows : []
+
+    const machCard = document.createElement('div')
+    machCard.className = 'hz-settings-card'
+    const mhRow = document.createElement('div')
+    mhRow.className = 'hz-settings-row'
+    const mhMeta = document.createElement('div')
+    mhMeta.className = 'hz-settings-meta'
+    mhMeta.innerHTML = `<div class="hz-settings-title">Linked Machines & Cross-Machine Usage (${machineList.length})</div><div class="hz-settings-desc">Machines linked into Hanzo Cloud on your account and their aggregated 7-day provider usage.</div>`
+    mhRow.appendChild(mhMeta)
+    machCard.appendChild(mhRow)
+
+    if (machineList.length === 0) {
+      const emptyRow = document.createElement('div')
+      emptyRow.className = 'hz-settings-row'
+      emptyRow.innerHTML =
+        '<div class="hz-settings-meta"><div class="hz-settings-desc">No linked machines reported yet. Link this computer from Hanzo Desktop or run <code>hanzo link</code>.</div></div>'
+      machCard.appendChild(emptyRow)
+    } else {
+      for (const m of machineList) {
+        const mRow = document.createElement('div')
+        mRow.className = 'hz-settings-row'
+        const mMeta = document.createElement('div')
+        mMeta.className = 'hz-settings-meta'
+        const mt = document.createElement('div')
+        mt.className = 'hz-settings-title'
+        mt.textContent = m.name || m.id || 'Linked machine'
+        const md = document.createElement('div')
+        md.className = 'hz-settings-desc'
+        const provs = (m.providers ?? []).map((p) => p.provider).filter(Boolean).join(', ')
+        md.textContent = [m.os, provs ? `Providers: ${provs}` : null].filter(Boolean).join(' · ') || 'Connected via Hanzo Cloud'
+        mMeta.append(mt, md)
+        const mState = document.createElement('span')
+        mState.className = 'hz-settings-chip'
+        mState.textContent = m.state === 'online' ? 'Online' : m.state || 'Linked'
+        mRow.append(mMeta, mState)
+        machCard.appendChild(mRow)
+      }
+    }
+
+    for (const r of providerRows) {
+      const rRow = document.createElement('div')
+      rRow.className = 'hz-settings-row'
+      const rMeta = document.createElement('div')
+      rMeta.className = 'hz-settings-meta'
+      const rt = document.createElement('div')
+      rt.className = 'hz-settings-title'
+      rt.textContent = `${r.key || 'provider'} (7d across linked machines)`
+      const rd = document.createElement('div')
+      rd.className = 'hz-settings-desc'
+      rd.textContent = `${fmtCount((r.inputTokens ?? 0) + (r.outputTokens ?? 0))} tokens`
+      rMeta.append(rt, rd)
+      const costChip = document.createElement('span')
+      costChip.className = 'hz-settings-chip'
+      costChip.textContent = fmtUsd(r.costUsd ?? 0)
+      rRow.append(rMeta, costChip)
+      machCard.appendChild(rRow)
+    }
+    body.appendChild(machCard)
+  }
+
   const payCard = document.createElement('div')
   payCard.className = 'hz-settings-card'
   const payRow = document.createElement('div')
