@@ -458,11 +458,23 @@ export function buildZenTokenColorCustomizations(): Record<string, unknown> {
   }
 }
 
-export function buildWorkbenchConfigurationDefaults(): Record<string, unknown> {
+import {
+  persistLayoutSide,
+  readStoredLayoutSide,
+  sideBarLocationForLayout,
+  type HanzoLayoutSide,
+} from './settings-layout.ts'
+
+export { persistLayoutSide, readStoredLayoutSide, sideBarLocationForLayout, type HanzoLayoutSide }
+
+export function buildWorkbenchConfigurationDefaults(
+  layoutSide: HanzoLayoutSide = readStoredLayoutSide(),
+): Record<string, unknown> {
   return {
     'workbench.colorTheme': HANZO_ZEN_PALETTE.baseVsCodeTheme,
     'workbench.preferredDarkColorTheme': HANZO_ZEN_PALETTE.baseVsCodeTheme,
     'workbench.preferredLightColorTheme': HANZO_LIGHT_PALETTE.baseVsCodeTheme,
+    'workbench.sideBar.location': sideBarLocationForLayout(layoutSide),
     'editor.tokenColorCustomizations': buildZenTokenColorCustomizations(),
     'editor.fontFamily': "'Zen Mono', monospace",
     'terminal.integrated.fontFamily': "'Zen Mono', monospace",

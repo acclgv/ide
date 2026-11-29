@@ -16,9 +16,11 @@
 
 export type HanzoChatWidth = 'comfortable' | 'wide' | 'full'
 export type HanzoEffortDisplay = 'label' | 'bars'
+export type HanzoLayoutSide = 'tree-left' | 'ai-left'
 
 export interface HanzoDevLayoutSettings {
   chatWidth: HanzoChatWidth
+  layoutSide: HanzoLayoutSide
   appearanceContrast: number
   glassOpacity: number
   uiFontSize: number
@@ -36,6 +38,7 @@ export const HANZO_DEV_LAYOUT_STORAGE_KEY = 'hanzo.dev.unifiedLayout.v1'
 
 export const DEFAULT_HANZO_DEV_LAYOUT: HanzoDevLayoutSettings = {
   chatWidth: 'comfortable',
+  layoutSide: 'tree-left',
   appearanceContrast: 100,
   glassOpacity: 100,
   uiFontSize: 13,
@@ -47,6 +50,28 @@ export const DEFAULT_HANZO_DEV_LAYOUT: HanzoDevLayoutSettings = {
   branchPrefix: 'feat/',
   worktreeDirectory: '.hanzo/worktrees',
   browserDefaultPort: 3000,
+}
+
+export function sideBarLocationForLayout(side: HanzoLayoutSide): 'left' | 'right' {
+  return side === 'ai-left' ? 'right' : 'left'
+}
+
+export function readStoredLayoutSide(): HanzoLayoutSide {
+  return loadHanzoDevLayoutSettings().layoutSide
+}
+
+export function persistLayoutSide(side: HanzoLayoutSide): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const next: HanzoDevLayoutSettings = {
+        ...loadHanzoDevLayoutSettings(),
+        layoutSide: side,
+      }
+      localStorage.setItem(HANZO_DEV_LAYOUT_STORAGE_KEY, JSON.stringify(next))
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
@@ -66,6 +91,7 @@ export function loadHanzoDevLayoutSettings(): HanzoDevLayoutSettings {
         p.chatWidth === 'wide' || p.chatWidth === 'full' || p.chatWidth === 'comfortable'
           ? p.chatWidth
           : DEFAULT_HANZO_DEV_LAYOUT.chatWidth,
+      layoutSide: p.layoutSide === 'ai-left' ? 'ai-left' : 'tree-left',
       appearanceContrast: clampInt(p.appearanceContrast, 75, 125, 100),
       glassOpacity: clampInt(p.glassOpacity, 70, 100, 100),
       uiFontSize: clampInt(p.uiFontSize, 12, 15, 13),
@@ -97,6 +123,7 @@ export function applyHanzoDevLayoutSettings(settings: HanzoDevLayoutSettings): v
   if (typeof document === 'undefined') return
   const root = document.documentElement
   root.dataset.hanzoChatWidth = settings.chatWidth
+  root.dataset.hanzoLayoutSide = settings.layoutSide
   root.dataset.hanzoEffortDisplay = settings.effortDisplay
   root.style.setProperty('--hanzo-ui-font-size', `${settings.uiFontSize}px`)
   root.style.setProperty('--hanzo-panel-anim-ms', `${settings.panelAnimationDurationMs}ms`)

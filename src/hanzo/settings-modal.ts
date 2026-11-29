@@ -444,6 +444,31 @@ export function openHanzoSettingsModal(initialSection: HanzoSettingsSectionId = 
         ),
       )
 
+      const sideSeg = document.createElement('div')
+      sideSeg.className = 'hz-settings-seg'
+      for (const opt of [
+        { id: 'tree-left', label: 'Tree Left' },
+        { id: 'ai-left', label: 'AI Left' },
+      ] as const) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.textContent = opt.label
+        b.setAttribute('aria-pressed', String(layout.layoutSide === opt.id))
+        b.addEventListener('click', async () => {
+          const { toggleLayoutSide } = await import('./zen-workspace.ts')
+          await toggleLayoutSide(opt.id)
+          void renderBody()
+        })
+        sideSeg.appendChild(b)
+      }
+      ifaceCard.appendChild(
+        makeRow(
+          'Workspace side',
+          'Default (file tree left, AI pane right) or Reference (AI pane left, file tree right, denser 20px status bar).',
+          sideSeg,
+        ),
+      )
+
       ifaceCard.appendChild(
         makeRow(
           'Panel animation speed',

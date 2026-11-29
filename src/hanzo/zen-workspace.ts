@@ -12,6 +12,11 @@ import { getWorkspace } from './ide-context.ts'
 import { formatQuickTopbarLabel } from './mcp-catalog.ts'
 import { HANZO_SHELL_GEOMETRY, isMacDesktopPlatform } from './theme.ts'
 import {
+  readStoredLayoutSide,
+  saveAndApplyHanzoDevLayoutSettings,
+  type HanzoLayoutSide,
+} from './settings-layout.ts'
+import {
   getWorkspacePath,
   openWorkspaceFolderPath,
   pickAndOpenFile,
@@ -921,10 +926,27 @@ function mountEditorTabBarPlusButton(): void {
     })
 }
 
+export async function toggleLayoutSide(target?: HanzoLayoutSide): Promise<HanzoLayoutSide> {
+  const current = readStoredLayoutSide()
+  const next: HanzoLayoutSide = target ?? (current === 'ai-left' ? 'tree-left' : 'ai-left')
+  await saveAndApplyHanzoDevLayoutSettings({ layoutSide: next })
+  if (next !== current) {
+    await execZenCommand('workbench.action.toggleSidebarPosition')
+    setTimeout(ensureComfortablePaneSizes, 50)
+  }
+  showZenToast(
+    next === 'ai-left'
+      ? 'Reference layout: AI pane left, file tree right'
+      : 'Default layout: file tree left, AI pane right',
+  )
+  return next
+}
+
 export async function initializeZenWorkspace(): Promise<void> {
   const ws = activeWorkspacePath()
   if (ws) recordZenRecentFolder(ws)
   state = loadState()
+  document.documentElement.dataset.hanzoLayoutSide = readStoredLayoutSide()
 
   await ensureServices()
   mountWelcomeAndBrowserInEditor()

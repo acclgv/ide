@@ -18,6 +18,9 @@ import {
   buildWorkbenchColorCustomizations,
   buildWorkbenchConfigurationDefaults,
   isAllowedModelId,
+  persistLayoutSide,
+  readStoredLayoutSide,
+  sideBarLocationForLayout,
 } from '../src/hanzo/theme.ts'
 import { renderHanzoMarkSvg, zenIcon } from '../src/hanzo/brand.ts'
 import { MOBILE_APP_DOWNLOADS } from '../src/hanzo/phone-app-modal.ts'
@@ -296,4 +299,29 @@ test('Unified Hanzo Dev layout defaults and kebab-case settings codicons', () =>
   for (const icon of icons) {
     assert.equal(icon, icon.toLowerCase(), `Codicon class must be lowercase kebab-case: ${icon}`)
   }
+})
+
+test('Reference layout toggle flips workbench.sideBar.location (AI pane left, tree right) via unified settings-layout', () => {
+  assert.equal(DEFAULT_HANZO_DEV_LAYOUT.layoutSide, 'tree-left')
+  assert.equal(sideBarLocationForLayout('tree-left'), 'left')
+  assert.equal(sideBarLocationForLayout('ai-left'), 'right')
+
+  const defaultCfg = buildWorkbenchConfigurationDefaults('tree-left')
+  const refCfg = buildWorkbenchConfigurationDefaults('ai-left')
+  assert.equal(defaultCfg['workbench.sideBar.location'], 'left')
+  assert.equal(refCfg['workbench.sideBar.location'], 'right')
+
+  // Persistence helper falls back safely without browser localStorage
+  persistLayoutSide('ai-left')
+  assert.equal(readStoredLayoutSide(), 'tree-left')
+
+  const workbenchTs = fs.readFileSync(path.join(rootDir, 'src/workbench.ts'), 'utf8')
+  assert.ok(workbenchTs.includes('hanzo.toggleLayoutSide'))
+  assert.ok(workbenchTs.includes('hanzo.useReferenceLayout'))
+
+  const modalTs = fs.readFileSync(path.join(rootDir, 'src/hanzo/settings-modal.ts'), 'utf8')
+  assert.ok(modalTs.includes('Workspace side'))
+
+  const zenCss = fs.readFileSync(path.join(rootDir, 'src/hanzo/zen-workspace.css'), 'utf8')
+  assert.ok(zenCss.includes("html[data-hanzo-layout-side='ai-left']"))
 })
