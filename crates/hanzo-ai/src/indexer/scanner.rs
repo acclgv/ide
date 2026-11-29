@@ -61,8 +61,9 @@ pub fn scan_workspace(root: &Path) -> Vec<SourceFile> {
             continue;
         }
 
-        // Skip if any path component matches a skip-dir name.
-        let in_skip_dir = path.components().any(|c| {
+        // Skip if any workspace-relative path component matches a skip-dir name.
+        let rel_path = path.strip_prefix(root).unwrap_or(path);
+        let in_skip_dir = rel_path.components().any(|c| {
             c.as_os_str()
                 .to_str()
                 .map(|s| SKIP_DIR_NAMES.iter().any(|skip| s == *skip))
